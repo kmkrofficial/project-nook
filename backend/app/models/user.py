@@ -1,6 +1,16 @@
 from typing import Optional, List, Dict, Any
 from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import Column, JSON
+from typing import Optional, List, Dict, Any
+
+class UserSettings(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", unique=True)
+    theme: str = Field(default="deep-black")
+    language: str = Field(default="en")
+    timezone: str = Field(default="UTC")
+    
+    user: "User" = Relationship(back_populates="settings")
 
 class Role(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -17,3 +27,4 @@ class User(SQLModel, table=True):
     role_id: Optional[int] = Field(default=None, foreign_key="role.id")
     
     role: Optional[Role] = Relationship(back_populates="users")
+    settings: Optional[UserSettings] = Relationship(back_populates="user", sa_relationship_kwargs={"uselist": False})
