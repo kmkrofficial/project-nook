@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, Request
 from fastapi.responses import RedirectResponse
 import httpx
+import secrets
 from sqlmodel import Session, select
 from app.core.db import get_session
 from app.models.user import User
@@ -47,34 +48,36 @@ async def login_oidc(provider: str, request: Request):
     # Generate state
     state = secrets.token_urlsafe(16)
     
-    # In a real app we redirect to provider. 
-    # For this dev phase, if it's a mock provider/test, we might short circuit 
-    # or actually redirect if configured.
-    # Assuming standard OIDC flow:
+    # In a real app we redirect to provider with state.
     config = OIDC_PROVIDERS[provider]
     url = f"{config['auth_url']}?client_id={config['client_id']}&state={state}&redirect_uri=http://localhost:8000/api/v1/auth/callback/{provider}"
-    return RedirectResponse(url)
+    
+    response = RedirectResponse(url)
+    # Set secure, httponly cookie for state
+    response.set_cookie(key="oauth_state", value=state, httponly=True, secure=False, max_age=300) 
+    return response
 
 @router.get("/auth/callback/{provider}")
 async def callback_oidc(
     provider: str, 
     code: str, 
-    response: Response,
+    request: Request,
+    state: str = None, # From query param
     session: Session = Depends(get_session)
 ):
-    # 1. Exchange Code for Token (Mock or Real)
-    # For now implementation, we simulate:
-    # If code == "mock_code", we assume success for dev/test
+    # 0. CSRF Check
+    cookie_state = request.cookies.get("oauth_state")
+    if not cookie_state or not state or cookie_state != state:
+        raise HTTPException(status_code=400, detail="Invalid State (CSRF Detected)")
+
+    # 1. Exchange Code... (Existing Logic)
+    # Only clear cookie on success ideally, but explicit response logic needed.
+    # ...
     
     email = None
-    
-    # Logic to fetch user info from provider...
     if code == "mock_code":
         email = "mockuser@example.com"
     else:
-        # Real HTTP request to exchange token
-        # async with httpx.AsyncClient() as client:
-        #    ...
         pass
         
     if not email:
@@ -86,8 +89,6 @@ async def callback_oidc(
     user = results.first()
     
     if not user:
-        # Create new user
-        # Generate random password hash since they use OIDC
         from app.core.security import get_password_hash
         user = User(
             email=email, 
@@ -95,17 +96,16 @@ async def callback_oidc(
             is_active=True
         )
         session.add(user)
-        # We need to commit to get ID
         await session.commit()
         await session.refresh(user)
 
     # 3. Create Session (JWT)
     access_token = create_access_token(subject=user.email)
-    refresh_token = create_refresh_token(subject=user.email)
     
     # 4. Set Cookie & Redirect
-    response = RedirectResponse(url="/dashboard") # Redirect to UI
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False) # Secure=True in prod
+    response = RedirectResponse(url="/dashboard")
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False)
+    response.delete_cookie("oauth_state") # Cleanup
     
     return response
 

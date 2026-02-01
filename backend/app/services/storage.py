@@ -78,7 +78,8 @@ def _get_safe_path(user_id: str, collection: str, filename: str) -> Path:
 def ensure_dirs(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
 
-async def write_to_vault(user_id: str, collection: str, filename: str, content: str):
+from typing import Union, Optional, AsyncIterator, Any
+async def write_to_vault(user_id: str, collection: str, filename: str, content: Union[str, bytes, AsyncIterator[bytes]]):
     """
     Atomic write:
     1. Lock target file (if exists) - actually for atomic replacement we lock the directory or use optimistic replacement.
@@ -109,8 +110,17 @@ async def write_to_vault(user_id: str, collection: str, filename: str, content: 
         
         # 2. Write to Temp File
         # dir=target_path.parent ensures rename is on same filesystem (atomic)
-        with tempfile.NamedTemporaryFile("w", dir=target_path.parent, delete=False, encoding="utf-8") as tmp:
-            tmp.write(content)
+        # Using binary mode for universal support (streams often bytes)
+        with tempfile.NamedTemporaryFile("wb", dir=target_path.parent, delete=False) as tmp:
+            if hasattr(content, "__aiter__"):
+                # Async Stream
+                async for chunk in content:
+                    tmp.write(chunk if isinstance(chunk, bytes) else chunk.encode("utf-8"))
+            elif isinstance(content, str):
+                tmp.write(content.encode("utf-8"))
+            else:
+                tmp.write(content) # Assume bytes
+                
             tmp.flush()
             os.fsync(tmp.fileno()) # Ensure write to disk
             tmp_name = tmp.name
