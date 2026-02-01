@@ -1,34 +1,17 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import FullCalendar from "@fullcalendar/svelte";
-    import dayGridPlugin from "@fullcalendar/daygrid";
-    import { parseICS, type CalendarEvent } from "$lib/caldav";
-    import { api } from "$lib/api";
+    import NookCalendar from "$lib/components/NookCalendar.svelte";
+    import { parseICS } from "$lib/caldav";
+    import { transformEvents } from "$lib/utils/calendarAdapter";
 
-    let events = $state<CalendarEvent[]>([]);
-    let calendarOptions = $state({
-        plugins: [dayGridPlugin],
-        initialView: "dayGridMonth",
-        headerToolbar: {
-            left: "prev,next today",
-            center: "title",
-            right: "dayGridMonth,dayGridWeek",
-        },
-        events: [] as CalendarEvent[],
-        height: "100%",
-    });
-
+    let events = $state<any[]>([]);
     let loading = $state(true);
 
     onMount(async () => {
-        // Simulate network delay for effect
+        // Simulate network delay
         await new Promise((r) => setTimeout(r, 800));
 
-        // ... Existing logic ...
-        const mockICS = `BEGIN:VCALENDAR...`;
-        // (Truncated for brevity in replacement tool, assuming valid logic kept or re-added)
-        // Actually, I should preserve existing logic or rewrite it fully.
-
+        // Valid Mock ICS
         const mockICS_Real = `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//Project Nook//NONSGML Nook//EN
@@ -37,12 +20,15 @@ UID:12345
 DTSTAMP:20231001T100000Z
 DTSTART:20260201T100000Z
 DTEND:20260201T120000Z
-SUMMARY:Launch Project Nook
+SUMMARY:Launch Project Nook (Refactored)
 END:VEVENT
 END:VCALENDAR`;
 
-        events = parseICS(mockICS_Real);
-        calendarOptions.events = events;
+        // 1. Parse ICS to JS Objects
+        const parsed = parseICS(mockICS_Real);
+        // 2. Transform to Schedule-X format
+        events = transformEvents(parsed);
+
         loading = false;
     });
 </script>
@@ -50,7 +36,7 @@ END:VCALENDAR`;
 <div class="h-screen bg-background text-white p-4 flex flex-col">
     <header class="mb-4 flex justify-between items-center">
         <h1 class="text-2xl font-bold">My Calendar</h1>
-        <div class="text-xs text-muted">Syncing via CalDAV</div>
+        <div class="text-xs text-muted">Syncing via CalDAV (Schedule-X)</div>
     </header>
 
     <div
@@ -64,48 +50,7 @@ END:VCALENDAR`;
                 <div class="flex-1 bg-white/5 rounded"></div>
             </div>
         {/if}
-        <FullCalendar options={calendarOptions} />
+        <!-- NookCalendar Component -->
+        <NookCalendar {events} />
     </div>
 </div>
-
-<style>
-    /* Deep Black Override for FullCalendar */
-    :global(.fc) {
-        --fc-page-bg-color: #000000;
-        --fc-neutral-bg-color: #09090b;
-        --fc-list-event-hover-bg-color: #27272a;
-        --fc-border-color: #27272a;
-        --fc-today-bg-color: #27272a;
-        --fc-event-bg-color: #3b82f6;
-        --fc-event-border-color: #3b82f6;
-        color: #ffffff;
-        font-family: "Inter", sans-serif;
-    }
-
-    :global(.fc-theme-standard td),
-    :global(.fc-theme-standard th) {
-        border-color: var(--fc-border-color);
-    }
-
-    :global(.fc-col-header-cell-cushion),
-    :global(.fc-daygrid-day-number) {
-        color: #a1a1aa; /* muted */
-        text-decoration: none;
-    }
-
-    :global(.fc-button-primary) {
-        background-color: #27272a !important;
-        border-color: #27272a !important;
-        color: #ffffff !important;
-        font-weight: 500;
-    }
-
-    :global(.fc-button-primary:hover) {
-        background-color: #3f3f46 !important;
-    }
-
-    :global(.fc-button-active) {
-        background-color: #3b82f6 !important;
-        border-color: #3b82f6 !important;
-    }
-</style>
