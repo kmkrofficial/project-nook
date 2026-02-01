@@ -16,6 +16,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from app.api.api import api_router
+app.include_router(api_router)
+
+
 @app.get("/")
 async def root():
     return {"message": "Welcome to Project Nook"}
