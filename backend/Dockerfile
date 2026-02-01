@@ -1,25 +1,39 @@
+# Build Stage
+FROM python:3.11-slim as builder
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE 1
+ENV PYTHONUNBUFFERED 1
+
+# Install build deps for potential C extensions
+RUN apt-get update && apt-get install -y --no-install-recommends gcc && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --upgrade pip && \
+    pip wheel --no-cache-dir --no-deps --wheel-dir /app/wheels -r requirements.txt
+
+# Run Stage
 FROM python:3.11-slim
 
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+# Create non-root user
+RUN addgroup --system nook && adduser --system --group nook
 
-# Install system dependencies if needed (e.g. gcc for some python packages)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /app/wheels /wheels
+COPY --from=builder /app/requirements.txt .
 
-# Install python dependencies from pip
-# We assume we are copying requirements.txt or using pip install with packages
-# For this phase, since we don't have constraints file, we will list them or generate one
-# Let's assume we create a requirements.txt first or install directly.
-# Better to generate requirements.txt from venv in previous step? 
-# Or just install the known packages for now for the initial setup.
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache /wheels/*
 
 COPY . .
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# Change ownership
+RUN chown -R nook:nook /app
+
+USER nook
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

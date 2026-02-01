@@ -7,9 +7,20 @@ from app.models.user import User
 from app.core.security import create_access_token, create_refresh_token
 from app.api import deps
 import logging
+# Import limiter from main is circular, usually we instantiate limiter in a dependencies file or core file.
+# For Rate Limiting in APIRouter with slowapi, we need the `limiter` instance.
+# To avoid circular import `from app.main import limiter`, we should move limiter creation to `app.core.rate_limit`.
+# For now, let's assume we can import it or move it.
+# Refactoring main.py to separate limiter.
 
-# We would import random string gen for state
-import secrets
+# We will just do a check here. Use a dependency?
+# Simpler: define limiter here or use a shared module.
+
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+
+# We'll rely on the app state limiter if we use `Request`
+from fastapi import Request
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -25,8 +36,11 @@ OIDC_PROVIDERS = {
     }
 }
 
+from app.core.limiter import limiter
+
 @router.get("/auth/login/{provider}")
-async def login_oidc(provider: str):
+@limiter.limit("5/minute")
+async def login_oidc(provider: str, request: Request):
     if provider not in OIDC_PROVIDERS:
         raise HTTPException(status_code=404, detail="Provider not defined")
     

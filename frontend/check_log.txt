@@ -1,0 +1,22 @@
+﻿
+> frontend@0.0.1 check
+> svelte-kit sync && svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: d:\coding\project-nook\frontend
+Getting Svelte diagnostics...
+
+d:\coding\project-nook\frontend\[32msrc\routes\calendar\+page.svelte[39m:3:28
+[31mError[39m: Cannot find module '@fullcalendar/svelte' or its corresponding type declarations. (ts)
+[36m  import { onMount } from 'svelte';
+  import FullCalendar from [35m'@fullcalendar/svelte'[36m;
+  import dayGridPlugin from '@fullcalendar/daygrid';[39m
+
+d:\coding\project-nook\frontend\[32msrc\routes\calendar\+page.svelte[39m:4:29
+[31mError[39m: Cannot find module '@fullcalendar/daygrid' or its corresponding type declarations. (ts)
+[36m  import FullCalendar from '@fullcalendar/svelte';
+  import dayGridPlugin from [35m'@fullcalendar/daygrid'[36m;
+  import { parseICS, type CalendarEvent } from '$lib/caldav';[39m
+
+====================================
+[31msvelte-check found 2 errors and 0 warnings in 1 file
+[39m

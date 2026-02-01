@@ -1,3 +1,38 @@
 version: '3.8'
+
 services:
-  # To be filled later
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    image: project-nook/backend:latest
+    container_name: nook_core
+    restart: unless-stopped
+    user: nook
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:////data/nook.db
+      - SECRET_KEY=${SECRET_KEY}
+      - DOMAIN=${DOMAIN:-localhost}
+      - NOOK_WORKERS=${NOOK_WORKERS:-4}
+      - NOOK_STORAGE_PATH=/data/vault
+    volumes:
+      - nook_data:/data
+    ports:
+      - "8000:8000"
+    command: gunicorn -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:8000 --workers 4
+
+  frontend:
+    # Phase 4 we didn't add Dockerfile for Frontend.
+    # Typically we would build static and serve via Nginx or Serve.
+    # For now, placeholder or assume user builds separately.
+    # Or add Node container.
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    command: sh -c "npm install && npm run build && npm run preview -- --host"
+    ports:
+      - "4173:4173"
+
+volumes:
+  nook_data:
