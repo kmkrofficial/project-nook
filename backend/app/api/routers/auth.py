@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, Request
+from fastapi import APIRouter, Depends, HTTPException, Response, Request, BackgroundTasks
 from fastapi.responses import RedirectResponse
 import httpx
 import secrets
@@ -7,6 +7,7 @@ from app.core.db import get_session
 from app.models.user import User
 from app.core.security import create_access_token, create_refresh_token
 from app.api import deps
+from app.middleware.audit import audit_logger
 import logging
 # Import limiter from main is circular, usually we instantiate limiter in a dependencies file or core file.
 # For Rate Limiting in APIRouter with slowapi, we need the `limiter` instance.
@@ -62,6 +63,7 @@ async def callback_oidc(
     provider: str, 
     code: str, 
     request: Request,
+    background_tasks: BackgroundTasks,
     state: str = None, # From query param
     session: Session = Depends(get_session)
 ):
@@ -106,6 +108,9 @@ async def callback_oidc(
     response = RedirectResponse(url="/dashboard")
     response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False)
     response.delete_cookie("oauth_state") # Cleanup
+    
+    # Audit Log
+    await audit_logger(background_tasks, user.id, "LOGIN", request, details=f"Provider: {provider}")
     
     return response
 

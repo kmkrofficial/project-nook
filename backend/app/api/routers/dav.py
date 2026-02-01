@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Header, Depends, Response, Request, HTTPException, status
+from fastapi import APIRouter, Header, Depends, Response, Request, HTTPException, status, BackgroundTasks
+from app.middleware.audit import audit_logger
 from fastapi.responses import RedirectResponse
 from typing import Optional
 from app.utils.xml_builder import current_user_principal
@@ -80,6 +81,7 @@ async def dav_put(
     collection: str, 
     resource: str, 
     request: Request,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(deps.get_current_user),
     session: Session = Depends(get_session)
 ):
@@ -110,6 +112,16 @@ async def dav_put(
     
     try:
         await write_to_vault(target_id, collection, resource, request.stream())
+        
+        # Audit Log
+        await audit_logger(
+            background_tasks, 
+            current_user.id, 
+            "calendar.write", 
+            request, 
+            details=f"Resource: {collection}/{resource}"
+        )
+        
         return Response(status_code=201)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
