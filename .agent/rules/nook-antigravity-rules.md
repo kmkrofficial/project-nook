@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Whenever a coding related task is required to implement on the Project Nook. 
+---
+
 # Antigravity Rules: Project Nook
 
 ## 1. Core Philosophy & Tech Stack
