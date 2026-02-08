@@ -131,11 +131,17 @@ async def dav_get(
     user_id: str, 
     collection: str, 
     resource: str,
-    current_user: User = Depends(deps.get_current_user)
+    current_user: User = Depends(deps.get_current_user),
+    session: Session = Depends(get_session)
 ):
     target_id = str(current_user.id) if user_id == "me" else user_id
+    
     if str(current_user.id) != target_id:
-        raise HTTPException(status_code=403, detail="Forbidden")
+        # Check ACL (Collection Level)
+        resource_path = f"/dav/{target_id}/{collection}"
+        allowed = await check_permission(session, current_user, resource_path, "READ")
+        if not allowed:
+            raise HTTPException(status_code=403, detail="Forbidden")
 
     content = read_from_vault(target_id, collection, resource)
     if content is None:

@@ -2,10 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, Response, Request, Backgr
 from fastapi.responses import RedirectResponse
 import httpx
 import secrets
-from sqlmodel import Session, select
+from sqlmodel import Session, select, func
 from app.core.db import get_session
+from pydantic import BaseModel
 from app.models.user import User
-from app.core.security import create_access_token, create_refresh_token
+from app.core.security import create_access_token, create_refresh_token, verify_password
 from app.api import deps
 from app.middleware.audit import audit_logger
 import logging
@@ -39,6 +40,13 @@ OIDC_PROVIDERS = {
 }
 
 from app.core.limiter import limiter
+
+@router.get("/auth/setup-required")
+async def check_setup_required(session: Session = Depends(get_session)):
+    count_statement = select(func.count(User.id))
+    user_count = (await session.exec(count_statement)).one()
+    return {"setup_required": user_count == 0}
+
 
 @router.get("/auth/login/{provider}")
 @limiter.limit("5/minute")
@@ -91,11 +99,17 @@ async def callback_oidc(
     user = results.first()
     
     if not user:
+        # Check for First User
+        count_statement = select(func.count(User.id))
+        user_count = (await session.exec(count_statement)).one()
+        is_first_user = (user_count == 0)
+
         from app.core.security import get_password_hash
         user = User(
             email=email, 
             hashed_password=get_password_hash(secrets.token_urlsafe(20)),
-            is_active=True
+            is_active=True,
+            is_superuser=is_first_user
         )
         session.add(user)
         await session.commit()
@@ -114,10 +128,89 @@ async def callback_oidc(
     
     return response
 
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
 @router.post("/auth/token")
 async def login_access_token(
-    form_data: deps.HTTPBasicCredentials = Depends(), # Use standard OAuth2PasswordRequestForm in real app
+    login_data: LoginRequest,
+    response: Response,
+    request: Request,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session)
 ):
-    # Implement standard token endpoint for generic clients
-    pass
+    # 1. Find User
+    statement = select(User).where(User.email == login_data.email)
+    user = (await session.exec(statement)).first()
+    
+    # 2. Verify Credentials
+    if not user or not verify_password(login_data.password, user.hashed_password):
+        # Audit Log - Failed Login
+        await audit_logger(
+            background_tasks, 
+            user.id if user else "unknown", 
+            "LOGIN_FAILED", 
+            request, 
+            details=f"Email: {login_data.email}"
+        )
+        raise HTTPException(status_code=400, detail="Incorrect email or password")
+
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+
+    # 3. Create Session (JWT)
+    access_token = create_access_token(subject=user.email)
+    
+    # 4. Set Cookie & Return
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False)
+    
+    # Audit Log - Success
+    await audit_logger(background_tasks, user.id, "LOGIN", request, details="Method: Password")
+    
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@router.post("/auth/register")
+async def register(
+    login_data: LoginRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    session: Session = Depends(get_session)
+):
+    # 1. Check if user exists
+    statement = select(User).where(User.email == login_data.email)
+    if (await session.exec(statement)).first():
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    # 2. Check for First User (Bootstrap)
+    count_statement = select(func.count(User.id))
+    user_count = (await session.exec(count_statement)).one()
+    is_first_user = (user_count == 0)
+
+    # 3. Create User
+    from app.core.security import get_password_hash
+    user = User(
+        email=login_data.email, 
+        hashed_password=get_password_hash(login_data.password),
+        is_active=True,
+        is_superuser=is_first_user
+    )
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+
+    # Audit Log
+    await audit_logger(
+        background_tasks, 
+        user.id, 
+        "REGISTER", 
+        request, 
+        details=f"Admin: {is_first_user}"
+    )
+
+    return {"message": "User created successfully", "is_superuser": is_first_user}
+
+@router.post("/auth/logout")
+async def logout(response: Response):
+    response.delete_cookie("access_token")
+    return {"message": "Logged out"}

@@ -1,0 +1,7 @@
+# Project Nook Configuration
+# Copy this file to config.yml and customize as needed.
+
+storage:
+  # Path to the vault storage directory
+  # Supports ~ for home directory expansion (e.g., ~/.nook/vault)
+  vault_path: "~/.nook/vault"

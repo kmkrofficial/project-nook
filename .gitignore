@@ -48,3 +48,48 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs and Reports
+logs/
+*.log
+*.txt
+AUDIT_REPORT.md
+AUDIT_VERIFICATION_REPORT.md
+FINAL_AUDIT_REPORT.md
+
+# Vault Storage & Data
+vault/
+backend/vault/
+backend/vault_*/
+backend/data/
+
+# Local Config
+backend/config.yml
+
+# Test Results & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+test-results/
+frontend/test-results/
+playwright-report/
+
+# Node.js / Frontend Build
+node_modules/
+.svelte-kit/
+.vercel/
+.netlify/
+frontend/build/
+frontend/.svelte-kit/
+
+# Misc Build Artifacts
+*.pyc
+.cache/
+.parcel-cache/
+.next/
+out/

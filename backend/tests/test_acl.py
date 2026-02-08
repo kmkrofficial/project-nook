@@ -1,18 +1,30 @@
 import pytest
-from sqlmodel import Session, create_engine, SQLModel
+from sqlmodel import Session, SQLModel
+import pytest_asyncio
 from sqlalchemy.pool import StaticPool
 from app.services.acl import check_permission
 from app.models.user import User, Role
 from app.models.auth import Share
 from typing import AsyncGenerator
 
-@pytest.fixture
-def session_acl():
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlalchemy.orm import sessionmaker
+
+@pytest_asyncio.fixture
+async def session_acl():
+    engine = create_async_engine(
+        "sqlite+aiosqlite://", 
+        connect_args={"check_same_thread": False}, 
+        poolclass=StaticPool
     )
-    SQLModel.metadata.create_all(engine)
-    with Session(engine) as session:
+    async with engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.create_all)
+        
+    async_session = sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False
+    )
+    async with async_session() as session:
         yield session
 
 @pytest.mark.asyncio
@@ -31,8 +43,8 @@ async def test_acl_owner_access(session_acl):
 async def test_acl_admin_access(session_acl):
     role = Role(name="admin")
     session_acl.add(role)
-    session_acl.commit()
-    session_acl.refresh(role)
+    await session_acl.commit()
+    await session_acl.refresh(role)
     
     user = User(id=2, email="admin@test.com", hashed_password="pw", role_id=role.id, role=role)
     
@@ -47,7 +59,7 @@ async def test_acl_share_access(session_acl):
     user2 = User(id=2, email="u2@test.com", hashed_password="pw")
     session_acl.add(user1)
     session_acl.add(user2)
-    session_acl.commit()
+    await session_acl.commit()
     
     resource = "calendar/work"
     
@@ -55,7 +67,7 @@ async def test_acl_share_access(session_acl):
     share = Share(resource_owner_id=user1.id, shared_with_user_id=user2.id, 
                   resource_path=resource, permission_level="READ")
     session_acl.add(share)
-    session_acl.commit()
+    await session_acl.commit()
     
     # U2 tries to read
     assert await check_permission(session_acl, user2, resource, "READ") == True

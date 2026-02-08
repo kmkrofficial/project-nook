@@ -24,7 +24,22 @@ class User(SQLModel, table=True):
     email: str = Field(unique=True, index=True)
     hashed_password: str
     is_active: bool = Field(default=True)
+    is_superuser: bool = Field(default=False)
     role_id: Optional[int] = Field(default=None, foreign_key="role.id")
     
     role: Optional[Role] = Relationship(back_populates="users")
     settings: Optional[UserSettings] = Relationship(back_populates="user", sa_relationship_kwargs={"uselist": False})
+
+class UserUpdate(SQLModel):
+    email: Optional[str] = None
+    password: Optional[str] = None
+    # Settings fields can be flat here or nested. Flat is easier for simple forms.
+    theme: Optional[str] = None
+    language: Optional[str] = None
+    
+class UserRead(SQLModel):
+    id: int
+    email: str
+    is_active: bool
+    is_superuser: bool
+    settings: Optional[UserSettings] = None

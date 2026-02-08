@@ -49,25 +49,29 @@ else:
 
 # --- Storage Service ---
 
-BASE_STORAGE_PATH = Path("./data/vault").resolve()
+from app.core.config import settings
+
+def get_base_path() -> Path:
+    return Path(settings.NOOK_STORAGE_PATH).resolve()
 
 def _get_safe_path(user_id: str, collection: str, filename: str) -> Path:
     """
     Sanitize and resolve the path to prevent traversal attacks.
     Dir structure: data/vault/{user_id}/{collection}/{filename}
     """
-    target_dir = BASE_STORAGE_PATH / str(user_id) / collection
+    base = get_base_path()
+    target_dir = base / str(user_id) / collection
     target_file = target_dir / filename
     
     # Resolve absolute paths
     try:
         resolved_target = target_file.resolve()
-        resolved_base = BASE_STORAGE_PATH.resolve()
+        resolved_base = base.resolve()
     except OSError:
         # If file doesn't exist yet, resolve parent
         # But we must ensure the parent chain is safe
         resolved_target = Path(os.path.abspath(target_file))
-        resolved_base = Path(os.path.abspath(BASE_STORAGE_PATH))
+        resolved_base = Path(os.path.abspath(base))
 
     # Basic jail check
     if not str(resolved_target).startswith(str(resolved_base)):

@@ -10,6 +10,24 @@ from app.core.db import init_db
 from app.core.limiter import limiter
 
 # Rate Limiter already instanced
+import logging
+from logging.handlers import RotatingFileHandler
+import os
+
+# Setup Logging
+log_dir = "../logs"
+if not os.path.exists(log_dir):
+    os.makedirs(log_dir, exist_ok=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.StreamHandler(),
+        RotatingFileHandler(os.path.join(log_dir, "backend.log"), maxBytes=10*1024*1024, backupCount=5, encoding='utf-8')
+    ]
+)
+logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -51,9 +69,18 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from app.api.api import api_router
-app.include_router(api_router) # We should apply limits in routers or globally if desired
+app.include_router(api_router, prefix=settings.API_V1_STR) # We should apply limits in routers or globally if desired
 
 @app.get("/")
 @limiter.limit("10/minute") # Example limit for root
 async def root(request: Request):
     return {"message": "Welcome to Project Nook"}
+
+# Discovery Redirects
+@app.get("/.well-known/caldav")
+@app.get("/.well-known/carddav")
+async def discovery_redirect():
+    # Redirect to the main DAV endpoint. 
+    # The DAV router will request Basic Auth, then route to the user's specific home.
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url="/api/v1/dav", status_code=307) # Temporary Redirect

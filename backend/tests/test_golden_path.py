@@ -6,6 +6,7 @@ from app.main import app
 from app.models.user import User, Role
 from app.models.auth import Share
 from app.core.config import settings
+from app.core.security import get_password_hash
 
 # Helper to clear vault during tests
 VAULT_TEST = Path("./vault_test")
@@ -47,8 +48,8 @@ async def test_golden_path_story(client: AsyncClient, session):
     # For API interaction (User creation), we use JWT. 
     # Let's assume we use the DB directly for user creation step to simulate "Admin Dashboard" action.
     
-    user_a = User(email="alice@nook.local", hashed_password="pw", is_active=True)
-    user_b = User(email="bob@nook.local", hashed_password="pw", is_active=True)
+    user_a = User(email="alice@nook.local", hashed_password=get_password_hash("pw"), is_active=True)
+    user_b = User(email="bob@nook.local", hashed_password=get_password_hash("pw"), is_active=True)
     session.add(user_a)
     session.add(user_b)
     await session.commit()
@@ -82,8 +83,21 @@ async def test_golden_path_story(client: AsyncClient, session):
     session.add(share)
     await session.commit()
     
-    # 5. Bob attempts to READ Alice's calendar
-    auth_bob = ("bob@nook.local", "pw")
+    # 5. Bob uses App Token to access Alice's calendar
+    from app.models.auth import AppToken
+    
+    # Simulate App Token generation
+    raw_token = "nook_secret_token_123"
+    bob_token = AppToken(
+        user_id=user_b.id,
+        description="Bob's iPhone",
+        hashed_token=get_password_hash(raw_token)
+    )
+    session.add(bob_token)
+    await session.commit()
+    
+    # Authenticate using App Token
+    auth_bob = ("bob@nook.local", raw_token)
     
     # GET /dav/{alice_id}/calendar/event.ics
     response = await client.get(

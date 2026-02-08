@@ -2,11 +2,10 @@ import pytest
 import asyncio
 import os
 from pathlib import Path
-from app.services.storage import write_to_vault, read_from_vault, BASE_STORAGE_PATH
+from app.services.storage import write_to_vault, read_from_vault, get_base_path
 
 # We use the existing 'backend' directory structure for tests by default, 
 # but we want to ensure we don't pollute real data. 
-# The module defines BASE_STORAGE_PATH. We should monkeypatch it for tests.
 
 @pytest.fixture
 def test_vault(tmp_path, monkeypatch):
@@ -14,10 +13,8 @@ def test_vault(tmp_path, monkeypatch):
     new_vault = tmp_path / "data" / "vault"
     new_vault.mkdir(parents=True)
     
-    # We need to patch the imported variable. 
-    # Since it is imported in the function scope or module scope...
-    # The variable BASE_STORAGE_PATH is at module level in app.services.storage
-    monkeypatch.setattr("app.services.storage.BASE_STORAGE_PATH", new_vault)
+    # Patch the get_base_path function to return our temp path
+    monkeypatch.setattr("app.services.storage.get_base_path", lambda: new_vault)
     return new_vault
 
 @pytest.mark.asyncio
