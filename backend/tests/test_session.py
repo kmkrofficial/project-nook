@@ -46,8 +46,8 @@ async def test_session_sliding_window(client: AsyncClient, session):
     session.add(user)
     await session.commit()
 
-    # Mint token expiring in 30 mins (threshold is < 60 mins)
-    token = create_access_token(subject="session@test.com", expires_delta=timedelta(minutes=30))
+    # Mint token expiring in 5 mins (threshold is 50% of 15 mins = 7.5 mins)
+    token = create_access_token(subject="session@test.com", expires_delta=timedelta(minutes=5))
     
     response = await client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
@@ -60,12 +60,10 @@ async def test_session_sliding_window(client: AsyncClient, session):
     payload = decode_token(new_token)
     assert payload["sub"] == "session@test.com"
     
-    # Compare expiration: New token should be ~12 hours from now
-    # Old token was ~30 mins from now.
+    # New token should have ~15 minutes (900 seconds) from now
     exp = payload["exp"]
     now = datetime.utcnow().timestamp()
-    # 12 hours = 43200 seconds
-    assert exp - now > 40000 
+    assert exp - now > 800  # at least ~13 minutes
 
 @pytest.mark.asyncio
 async def test_hybrid_auth_basic_fallback(client: AsyncClient, session):
@@ -93,8 +91,8 @@ async def test_session_cookie_rotation(client: AsyncClient, session):
     session.add(user)
     await session.commit()
 
-    # Mint token close to expiry
-    token = create_access_token(subject="cookie@test.com", expires_delta=timedelta(minutes=30))
+    # Mint token close to expiry (within 50% of 15-min lifetime)
+    token = create_access_token(subject="cookie@test.com", expires_delta=timedelta(minutes=5))
     
     # Use Cookie
     client.cookies = {"access_token": token}

@@ -157,3 +157,11 @@ def read_from_vault(user_id: str, collection: str, filename: str) -> Optional[st
     # If a write happens during read, OS usually handles it (new inode vs old inode).
     # Since we use atomic rename, we will either read old file or new file, never partial.
     return target_path.read_text(encoding="utf-8")
+
+def delete_from_vault(user_id: str, collection: str, filename: str) -> bool:
+    target_path = _get_safe_path(user_id, collection, filename)
+    if target_path.exists():
+        os.remove(target_path)
+        logger.info(f"Deleted {target_path}")
+        return True
+    return False

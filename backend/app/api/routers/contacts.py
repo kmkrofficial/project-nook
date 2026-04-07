@@ -15,6 +15,7 @@ class ContactBase(BaseModel):
     phone: Optional[str] = ""
     organization: Optional[str] = ""
     notes: Optional[str] = ""
+    categories: Optional[List[str]] = []
 
 class ContactCreate(ContactBase):
     pass
@@ -30,13 +31,14 @@ class ContactListItem(BaseModel):
     name: str
     email: Optional[str] = ""
     phone: Optional[str] = ""
+    categories: Optional[List[str]] = []
 
 @router.get("/contacts", response_model=List[ContactListItem])
 async def list_contacts(
     current_user: User = Depends(deps.get_current_user)
 ):
     """List all contacts for the current user, sorted alphabetically."""
-    user_contacts_dir = BASE_STORAGE_PATH / str(current_user.id) / "contacts"
+    user_contacts_dir = get_base_path() / str(current_user.id) / "contacts"
     if not user_contacts_dir.exists():
         return []
 
@@ -50,7 +52,8 @@ async def list_contacts(
                     uid=data["uid"],
                     name=data.get("name", ""),
                     email=data.get("email", ""),
-                    phone=data.get("phone", "")
+                    phone=data.get("phone", ""),
+                    categories=data.get("categories", [])
                 ))
         except Exception as e:
             print(f"Failed to parse {f}: {e}")

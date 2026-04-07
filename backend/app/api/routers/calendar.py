@@ -2,15 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api import deps
 from app.models.user import User
 from app.services.storage import write_to_vault, read_from_vault, get_base_path
-from app.utils.calendar_helper import to_ics_string, parse_ics_to_dict, generate_uid
+from app.utils.calendar_helper import to_ics_string, parse_ics_to_dict, generate_uid, expand_recurring_event
 from app.core.db import get_session
 from sqlmodel import Session
 from app.services.acl import check_permission
-from fastapi import Request, BackgroundTasks, Response
+from fastapi import Request, BackgroundTasks, Response, Query
 import os
 from pathlib import Path
 from pydantic import BaseModel
 from typing import List, Optional
+from datetime import datetime
+from app.middleware.audit import audit_logger
 
 router = APIRouter()
 
@@ -20,6 +22,7 @@ class EventBase(BaseModel):
     dtend: str
     description: Optional[str] = ""
     location: Optional[str] = ""
+    rrule: Optional[str] = ""
 
 class EventCreate(EventBase):
     pass
@@ -29,15 +32,35 @@ class EventUpdate(EventBase):
 
 class EventResponse(EventBase):
     uid: str
+    recurring: Optional[bool] = False
+    recurrence_id: Optional[str] = None
 
 @router.get("/calendar/events", response_model=List[EventResponse])
 async def list_events(
-    current_user: User = Depends(deps.get_current_user)
+    current_user: User = Depends(deps.get_current_user),
+    range_start: Optional[str] = Query(None, description="ISO date for range start"),
+    range_end: Optional[str] = Query(None, description="ISO date for range end"),
 ):
     # Scan directory
     user_cal_dir = get_base_path() / str(current_user.id) / "calendar"
     if not user_cal_dir.exists():
         return []
+
+    # Parse range for recurring event expansion
+    r_start = None
+    r_end = None
+    if range_start and range_end:
+        try:
+            r_start = datetime.fromisoformat(range_start)
+            r_end = datetime.fromisoformat(range_end)
+        except ValueError:
+            pass
+
+    # Default range: 6 months back to 12 months forward
+    if not r_start or not r_end:
+        now = datetime.now()
+        r_start = now.replace(month=1, day=1) if now.month > 6 else now.replace(year=now.year - 1, month=7, day=1)
+        r_end = now.replace(year=now.year + 1, month=12, day=31)
 
     events = []
     for f in user_cal_dir.glob("*.ics"):
@@ -45,7 +68,11 @@ async def list_events(
             content = f.read_text(encoding="utf-8")
             data = parse_ics_to_dict(content)
             if "uid" in data:
-                events.append(data)
+                if data.get("rrule"):
+                    expanded = expand_recurring_event(data, r_start, r_end)
+                    events.extend(expanded)
+                else:
+                    events.append(data)
         except Exception as e:
             print(f"Failed to parse {f}: {e}")
             continue
@@ -58,7 +85,7 @@ async def create_event(
     current_user: User = Depends(deps.get_current_user)
 ):
     uid = generate_uid()
-    data = event_in.dict()
+    data = event_in.model_dump()
     data["uid"] = uid
     
     ics_content = to_ics_string(data)
@@ -79,7 +106,7 @@ async def update_event(
     if not existing:
         raise HTTPException(status_code=404, detail="Event not found")
         
-    data = event_in.dict()
+    data = event_in.model_dump()
     data["uid"] = uid
     
     ics_content = to_ics_string(data)
@@ -96,11 +123,11 @@ async def delete_event(
     # storage.py doesn't have delete. I should verify or just use Path directly since I know the structure.
     # Safe path is crucial.
     
-    from app.services.storage import _get_safe_path
-    target_path = _get_safe_path(str(current_user.id), "calendar", f"{uid}.ics")
+    from app.services.storage import delete_from_vault
     
-    if target_path.exists():
-        os.remove(target_path)
+    deleted = delete_from_vault(str(current_user.id), "calendar", f"{uid}.ics")
+    
+    if deleted:
         return {"message": "Deleted"}
     else:
         raise HTTPException(status_code=404, detail="Not found")

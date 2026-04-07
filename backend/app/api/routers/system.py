@@ -125,9 +125,20 @@ async def get_system_metrics(
                 start=ev["start"]
             ))
     
-    # Active sessions - for now just return 1 (current session)
-    # In a real app, this would count active JWT tokens or sessions
-    active_sessions = 1
+    # Active sessions
+    from app.models.session import UserSession
+    active_sessions = 0
+    if current_user:
+         # Count sessions for this user or all users if superadmin?
+         # Dashboard usually shows "My Active Sessions" or "System Active Sessions" depending on context.
+         # The metrics model implies system-wide for admins or user-specific?
+         # Given it's "System Metrics", let's do all for admin, user's for user.
+         if current_user.is_superuser:
+            count_statement = select(func.count(UserSession.id))
+            active_sessions = (await session.exec(count_statement)).one()
+         else:
+            count_statement = select(func.count(UserSession.id)).where(UserSession.user_id == current_user.id)
+            active_sessions = (await session.exec(count_statement)).one()
     
     # User Count
     user_count = 0

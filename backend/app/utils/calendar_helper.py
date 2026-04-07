@@ -7,7 +7,7 @@ def generate_uid():
 def to_ics_string(event_data: dict) -> str:
     """
     Simple VEVENT generator.
-    event_data keys: uid, summary, dtstart, dtend, description, location
+    event_data keys: uid, summary, dtstart, dtend, description, location, rrule
     dtstart/dtend are ISO strings or datetime objects.
     """
     uid = event_data.get("uid") or generate_uid()
@@ -30,6 +30,7 @@ def to_ics_string(event_data: dict) -> str:
     summary = event_data.get("summary", "New Event")
     description = event_data.get("description", "")
     location = event_data.get("location", "")
+    rrule = event_data.get("rrule", "")
 
     lines = [
         "BEGIN:VCALENDAR",
@@ -47,6 +48,8 @@ def to_ics_string(event_data: dict) -> str:
         lines.append(f"DESCRIPTION:{description}")
     if location:
         lines.append(f"LOCATION:{location}")
+    if rrule:
+        lines.append(f"RRULE:{rrule}")
         
     lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
@@ -69,6 +72,8 @@ def parse_ics_to_dict(ics_content: str) -> dict:
             data["description"] = line[12:]
         elif line.startswith("LOCATION:"):
             data["location"] = line[9:]
+        elif line.startswith("RRULE:"):
+            data["rrule"] = line[6:]
         elif line.startswith("DTSTART:"):
             # YYYYMMDDTHHMMSS or YYYYMMDDTHHMMSSZ
             val = line[8:]
@@ -87,3 +92,51 @@ def parse_ics_to_dict(ics_content: str) -> dict:
                 data["dtend"] = val
                 
     return data
+
+
+def expand_recurring_event(event_data: dict, range_start: datetime, range_end: datetime) -> list:
+    """
+    Expand a recurring event into individual occurrences within the given range.
+    Returns a list of event dicts, each with unique dtstart/dtend but shared metadata.
+    """
+    rrule_str = event_data.get("rrule")
+    if not rrule_str:
+        return [event_data]
+
+    try:
+        from dateutil.rrule import rrulestr
+    except ImportError:
+        return [event_data]
+
+    dtstart_str = event_data.get("dtstart", "")
+    dtend_str = event_data.get("dtend", "")
+
+    try:
+        dtstart = datetime.fromisoformat(dtstart_str)
+        dtend = datetime.fromisoformat(dtend_str)
+    except (ValueError, TypeError):
+        return [event_data]
+
+    duration = dtend - dtstart
+
+    try:
+        rule = rrulestr(f"RRULE:{rrule_str}", dtstart=dtstart)
+    except (ValueError, TypeError):
+        return [event_data]
+
+    occurrences = []
+    for dt in rule.between(range_start, range_end, inc=True):
+        occurrence = dict(event_data)
+        occurrence["dtstart"] = dt.isoformat()
+        occurrence["dtend"] = (dt + duration).isoformat()
+        occurrence["recurring"] = True
+        occurrence["recurrence_id"] = dt.isoformat()
+        occurrences.append(occurrence)
+
+    # If no occurrences in range but the original event is in range, return original
+    if not occurrences:
+        if dtstart >= range_start and dtstart <= range_end:
+            return [event_data]
+        return []
+
+    return occurrences

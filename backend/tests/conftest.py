@@ -1,5 +1,7 @@
 import pytest
 import pytest_asyncio
+import tempfile
+import shutil
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -8,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.main import app
 from app.core.db import get_session
+from app.core.config import settings
 from app.models import *
 # Override settings for test removed - not working due to import order.
 # Using localhost in base_url works because it is allowed by default.
@@ -31,6 +34,16 @@ async def override_get_session():
         yield session
 
 app.dependency_overrides[get_session] = override_get_session
+
+# Use a temp directory for vault storage during tests
+_original_storage_path = settings.NOOK_STORAGE_PATH
+
+@pytest.fixture(autouse=True)
+def _temp_vault(tmp_path):
+    """Override the vault storage path to a temp dir per test."""
+    settings.NOOK_STORAGE_PATH = str(tmp_path / "vault")
+    yield
+    settings.NOOK_STORAGE_PATH = _original_storage_path
 
 @pytest_asyncio.fixture(scope="function")
 async def session():

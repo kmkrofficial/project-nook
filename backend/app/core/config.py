@@ -36,7 +36,9 @@ class Settings(BaseSettings):
     DOMAIN: str = "localhost"
     NOOK_WORKERS: int = 1
     NOOK_STORAGE_PATH: str = _get_default_vault_path()
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 720 # 12 Hours
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # Short-lived access tokens
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    CSRF_SECRET: str = "csrf-secret-change-in-prod"
     
     @field_validator("SECRET_KEY")
     @classmethod

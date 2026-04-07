@@ -47,8 +47,9 @@ async def get_current_user(
                 exp = payload.get("exp")
                 if exp:
                     now = datetime.now(timezone.utc).timestamp()
-                    # If less than 1 hour remains (3600 seconds)
-                    if exp - now < 3600:
+                    # If less than 50% of token lifetime remains, mint a new token
+                    refresh_threshold = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60 * 0.5
+                    if exp - now < refresh_threshold:
                         # Mint new token
                         new_token = create_access_token(subject=email)
                         # Set header (useful for API clients)

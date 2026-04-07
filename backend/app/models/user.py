@@ -29,6 +29,7 @@ class User(SQLModel, table=True):
     
     role: Optional[Role] = Relationship(back_populates="users")
     settings: Optional[UserSettings] = Relationship(back_populates="user", sa_relationship_kwargs={"uselist": False})
+    sessions: list["UserSession"] = Relationship(back_populates="user")
 
 class UserUpdate(SQLModel):
     email: Optional[str] = None

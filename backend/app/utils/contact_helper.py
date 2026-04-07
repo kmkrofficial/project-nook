@@ -48,8 +48,14 @@ def to_vcard_string(data: dict) -> str:
     
     notes = data.get("notes")
     if notes:
-        # Notes can be multiline, escape properly
         lines.append(f"NOTE:{_escape_vcard(notes)}")
+    
+    categories = data.get("categories")
+    if categories:
+        if isinstance(categories, list):
+            lines.append(f"CATEGORIES:{','.join(_escape_vcard(c) for c in categories)}")
+        else:
+            lines.append(f"CATEGORIES:{_escape_vcard(categories)}")
     
     lines.append("END:VCARD")
     
@@ -92,6 +98,8 @@ def parse_vcard_to_dict(content: str) -> dict:
             result["organization"] = value
         elif key == "NOTE":
             result["notes"] = value
+        elif key == "CATEGORIES":
+            result["categories"] = [c.strip() for c in value.split(",")]
     
     return result
 
