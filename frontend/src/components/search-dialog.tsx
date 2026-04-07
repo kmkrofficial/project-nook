@@ -24,7 +24,7 @@ const typeRoutes: Record<string, (id: string) => string> = {
     event: () => "/calendar",
     contact: () => "/contacts",
     task: () => "/tasks",
-    journal: (id) => `/journal`,
+    journal: () => `/journal`,
 };
 
 export function SearchDialog() {
